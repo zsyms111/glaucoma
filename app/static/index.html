@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>明眸 · 青光眼筛查智能体</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">◉</span>明眸 · 青光眼筛查智能体
+    <small>PSTF-Net 本地分割 × DeepSeek 智能体 · 基层眼底筛查工作台</small></div>
+  <div class="hdr-right">
+    <span id="llmBadge" class="badge">…</span>
+    <button class="ghost" id="btnCfg">⚙ 大模型设置</button>
+    <button id="btnNew">＋ 新建病例</button>
+  </div>
+</header>
+
+<main>
+  <!-- ============ 左栏：病例 ============ -->
+  <aside class="col left">
+    <section class="panel">
+      <h3>① 眼底图像</h3>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" hidden>
+        <b>点击或拖入眼底彩照</b><span>JPG / PNG，图像仅在本机处理</span>
+      </label>
+      <select id="sample"><option value="">— 或选择示例病例 —</option></select>
+      <div id="quality" class="quality"></div>
+    </section>
+
+    <section class="panel">
+      <h3>② 患者信息 <span class="sub">对话中提到会自动填入</span></h3>
+      <div class="form">
+        <label>年龄<input id="pAge" type="number" min="1" max="120" placeholder="岁"></label>
+        <label>眼压<input id="pIop" type="number" min="5" max="60" step="0.5" placeholder="mmHg"></label>
+        <label class="chk"><input id="pFam" type="checkbox">青光眼家族史</label>
+        <label class="chk"><input id="pMyo" type="checkbox">高度近视</label>
+        <label class="full">备注<input id="pNote" type="text" placeholder="主诉 / 其他病史"></label>
+      </div>
+      <details class="txform" id="txForm">
+        <summary>治疗评估信息 <span class="sub">定诊疗方案用，对话中提到也会自动填入</span></summary>
+        <div class="form">
+          <label class="chk full"><input id="pCfm" type="checkbox">医生已确诊青光眼</label>
+          <label>房角类型<select id="pAng"><option value="">未查</option><option>开角</option><option>闭角</option></select></label>
+          <label>视野 MD<input id="pMd" type="number" step="0.1" min="-35" max="5" placeholder="dB"></label>
+          <label>在用降眼压药<input id="pMeds" type="number" min="0" max="5" placeholder="种，未用填 0"></label>
+          <label>治疗前眼压<input id="pBase" type="number" min="5" max="70" step="0.5" placeholder="mmHg"></label>
+          <label>哮喘 / 慢阻肺<select id="pAst"><option value="">未知</option><option value="1">有</option><option value="0">无</option></select></label>
+          <label>心动过缓 / 传导阻滞 / 心衰<select id="pCar"><option value="">未知</option><option value="1">有</option><option value="0">无</option></select></label>
+          <label>合并白内障<select id="pCat"><option value="">未知</option><option value="1">有</option><option value="0">无</option></select></label>
+          <label class="chk"><input id="pLpi" type="checkbox">已行激光虹膜切开</label>
+          <label class="chk full"><input id="pAcu" type="checkbox">眼痛 / 头痛 / 恶心 / 虹视 / 视力骤降</label>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel grow">
+      <h3>本次病例 <span class="sub">点击切换</span></h3>
+      <ul id="caseList" class="caselist"><li class="empty">暂无</li></ul>
+    </section>
+  </aside>
+
+  <!-- ============ 中栏：影像 + 指标 ============ -->
+  <section class="col center">
+    <div id="viewWrap" class="viewwrap">
+    <div class="viewer-bar">
+      <div class="seg">
+        <button class="tog on" data-layer="disc"><i class="dot disc"></i>视盘</button>
+        <button class="tog on" data-layer="cup"><i class="dot cup"></i>视杯</button>
+        <button class="tog" data-layer="sectors">象限</button>
+        <button class="tog on" data-layer="marks">中心点</button>
+      </div>
+      <label class="op">图层透明度 <input id="opacity" type="range" min="0" max="100" value="100"></label>
+      <div class="seg">
+        <button class="ghost sm" id="btnZoomDisc" title="放大到视盘">🔍 视盘</button>
+        <button class="ghost sm" id="btnFit" title="恢复整图视野">⟲ 复位</button>
+        <button class="ghost sm" id="btnFull" title="全屏查看（Esc 退出）">⛶ 全屏</button>
+        <button class="sm" id="btnAnalyze">▶ 分析</button>
+      </div>
+    </div>
+    <div id="viewer" class="viewer">
+      <div class="placeholder" id="ph">
+        <div class="big">◉</div>上传眼底图后，<b>在图上点击视盘中心</b>（也可不点，AI 会自动定位）<br>
+        <span>滚轮缩放 · 拖动平移 · 分析后可拖动黄色中心点重新分析</span></div>
+      <div id="stage" class="stage" hidden>
+        <img id="imgBase" draggable="false">
+        <img id="lyDisc" class="ly" draggable="false">
+        <img id="lyCup" class="ly" draggable="false">
+        <svg id="svg"></svg>
+      </div>
+      <div id="vNote" class="vnote" hidden></div>
+      <div id="legend" class="legend" hidden></div>
+      <div id="busy" class="busy" hidden><div class="spin"></div><span id="busyText">分析中…</span></div>
+    </div>
+    </div>
+    <div id="decision" class="decision">① 上传图像　② 点击视盘中心　③ 在右侧对话，或点"▶ 分析"</div>
+
+    <div class="cards">
+      <div class="card" id="metricCard"><h3>形态学指标</h3><div class="empty">尚未分析</div></div>
+      <div class="card" id="riskCard"><h3>风险分层</h3><div class="empty">尚未评估</div></div>
+      <div class="card" id="planCard"><h3>辅助诊疗方案</h3><div class="empty">分析后可按指南生成阶梯方案</div></div>
+      <div class="card" id="reportCard"><h3>报告与复核</h3><div class="empty">分析后可让智能体生成报告</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 右栏：智能体 ============ -->
+  <section class="col right">
+    <div class="chat-head">智能体对话 <span class="sub">每一步调用都实时可见，数值可溯源</span></div>
+    <div id="chat" class="chat"></div>
+    <div id="suggest" class="suggest"></div>
+    <div class="input">
+      <textarea id="msg" rows="2" placeholder="例如：帮我分析这张图 / 患者 68 岁眼压 25 / 杯盘比是什么？（Enter 发送）"></textarea>
+      <button id="btnSend">发送</button>
+    </div>
+  </section>
+</main>
+
+<div id="cfgMask" class="mask" hidden>
+  <div class="dialog">
+    <h3>大模型设置（DeepSeek）</h3>
+    <p id="cfgInfo"></p>
+    <input id="cfgKey" type="password" placeholder="粘贴 API Key（sk-...），仅保存在本机 config/llm.local.json">
+    <div class="dlg-btns"><button class="ghost" id="cfgClose">关闭</button><button id="cfgSave">保存</button></div>
+    <p class="small">未配置或网络不可用时自动切换为离线模板模式，分割、指标与风险评估功能不受影响。</p>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>
